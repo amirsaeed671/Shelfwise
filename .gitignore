@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+
+# Data: raw Open Food Facts dumps are large; the filtered snapshot is committed.
+data/raw/
+*.csv.gz
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+.DS_Store

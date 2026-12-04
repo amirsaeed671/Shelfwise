@@ -1,0 +1,28 @@
+# Rerank prompt v1. Change anything here -> copy to rerank.v2.* and re-run the evals.
+version: rerank.v1
+prompt_file: rerank.v1.md
+
+# Pinned by exact model ID. Prices for this ID live in apps/api/shelfwise/costs.py.
+model: claude-haiku-5-5
+
+max_tokens: 1200
+# This model rejects non-default sampling parameters (temperature/top_p/top_k), so none are
+# set; determinism comes from the structured-output schema and a narrow task instead.
+effort: low
+thinking: disabled        # a ranking task; thinking costs latency we can't afford in 2 s
+timeout_s: 2.0
+
+# How many of the top results get a "why it matches" reason. The rest get an ID only,
+# which keeps output tokens (and so latency and cost) down.
+reasons_for_top: 10
+max_reason_chars: 140
+
+# Per-field caps on product text sent to the model (characters). Product text is
+# third-party data: capping it limits both cost and room for planted instructions.
+field_caps:
+  name: 120
+  brand: 60
+  categories: 160
+  labels: 160
+  allergens: 100
+  ingredients: 280
