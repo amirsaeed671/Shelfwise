@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HF_HUB_DISABLE_XET: "1"
+  FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.cache/fastembed
+
+jobs:
+  api:
+    name: API · lint, types, tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check . ../../evals ../../data
+      - run: uv run ruff format --check . ../../evals ../../data
+      - run: uv run mypy shelfwise tests
+      # Unit and fallback tests need no database or model; DB tests skip themselves here
+      # and run in the evals job below.
+      - run: uv run pytest -q
+
+  web:
+    name: Web · lint, types, unit, E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --trace off
+
+  evals:
+    name: Evals · quality gate
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: shelfwise
+          POSTGRES_PASSWORD: shelfwise
+          POSTGRES_DB: shelfwise
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U shelfwise" --health-interval 2s
+          --health-timeout 3s --health-retries 30
+    env:
+      SHELFWISE_DATABASE_URL: postgresql://shelfwise:shelfwise@localhost:5432/shelfwise
+      # Empty on forks and until the repository owner adds the secret: rerank steps then skip.
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - uses: actions/cache@v4
+        with:
+          path: .cache/fastembed
+          key: fastembed-bge-small-en-v1.5
+      - run: uv sync --frozen
+      - name: Migrate
+        run: uv run alembic upgrade head
+      - name: Load the snapshot (with precomputed embeddings)
+        run: uv run python ../../data/ingest.py load
+      - name: Database integration tests
+        run: uv run pytest -q tests/test_db.py
+      - name: Retrieval evals (fails on a drop of more than 0.02 nDCG@10)
+        run: uv run python ../../evals/run.py --mode ci --check
+      - name: Rerank evals and injection checks (only where a key is configured)
+        if: ${{ env.ANTHROPIC_API_KEY != '' }}
+        run: |
+          uv run python ../../evals/run.py --mode rerank --check
+          uv run python ../../evals/injection.py
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

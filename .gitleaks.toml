@@ -1,0 +1,15 @@
+# Default gitleaks rules, minus generated data files (barcodes and product text trip the
+# entropy-based rules without containing secrets).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Committed data snapshots and eval artefacts"
+paths = [
+  '''data/snapshot/.*''',
+  '''evals/pools\.json''',
+  '''evals/queries\.jsonl''',
+  '''evals/results/.*\.json''',
+  '''apps/web/package-lock\.json''',
+  '''apps/api/uv\.lock''',
+]

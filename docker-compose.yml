@@ -1,0 +1,58 @@
+# One command:  docker compose up
+# Then open http://localhost:3000. The first start loads 22,812 products (about a minute).
+# Without ANTHROPIC_API_KEY everything works; rerank requests fall back to hybrid, labelled.
+
+name: shelfwise
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: shelfwise
+      POSTGRES_PASSWORD: shelfwise
+      POSTGRES_DB: shelfwise
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shelfwise -d shelfwise"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  # One-shot: create the schema, then load the snapshot if the database is empty.
+  seed:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment: &api-env
+      SHELFWISE_DATABASE_URL: postgresql://shelfwise:shelfwise@db:5432/shelfwise
+    command: ["sh", "-c", "alembic upgrade head && python /app/data/ingest.py load --if-empty"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment:
+      <<: *api-env
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SHELFWISE_RERANK_PROVIDER: ${SHELFWISE_RERANK_PROVIDER:-anthropic}
+      SHELFWISE_DAILY_BUDGET_USD: ${SHELFWISE_DAILY_BUDGET_USD:-1.00}
+      SHELFWISE_CORS_ORIGINS: '["http://localhost:3000"]'
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+  web:
+    build:
+      context: apps/web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:

@@ -304,6 +304,20 @@ def load(snapshot: Path, limit: int | None, skip_embeddings: bool, vectors: Path
     load_products(products, embed=not skip_embeddings, precomputed=vectors)
 
 
+def already_loaded() -> bool:
+    sys.path.insert(0, str(ROOT.parent / "apps" / "api"))
+    from shelfwise.db import connection  # noqa: PLC0415 - path set above
+
+    with connection() as conn:
+        row = conn.execute("SELECT count(*) AS n FROM product_embeddings").fetchone()
+    n = int(row["n"]) if row else 0
+    if n:
+        print(
+            f"already loaded: {n:,} products with embeddings; skipping (drop --if-empty to reload)"
+        )
+    return n > 0
+
+
 def export_vectors(snapshot: Path, out: Path) -> None:
     sys.path.insert(0, str(ROOT.parent / "apps" / "api"))
     from shelfwise.loader import export_embeddings  # noqa: PLC0415 - path set above
@@ -337,6 +351,9 @@ def main() -> None:
         help="precomputed embeddings to load first (products whose text changed are re-embedded)",
     )
     ld.add_argument("--no-vectors", action="store_true", help="embed everything locally")
+    ld.add_argument(
+        "--if-empty", action="store_true", help="do nothing if products are already loaded"
+    )
 
     xv = sub.add_parser("export-vectors", help="write stored embeddings next to the snapshot")
     xv.add_argument("--snapshot", type=Path, default=DEFAULT_SNAPSHOT)
@@ -354,6 +371,8 @@ def main() -> None:
         export_vectors(args.snapshot, args.out)
     else:
         vectors = None if args.no_vectors else args.vectors
+        if args.if_empty and already_loaded():
+            return
         load(args.snapshot, args.limit, args.skip_embeddings, vectors)
 
 

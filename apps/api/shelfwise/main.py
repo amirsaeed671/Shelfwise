@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from shelfwise import embeddings, querylog
+from shelfwise import budget, embeddings, querylog
 from shelfwise.config import REPO_ROOT, Settings, get_settings
 from shelfwise.db import close_pool, connection
 from shelfwise.guard import InvalidQueryError, RateLimiter, clean_query
@@ -123,6 +123,7 @@ async def metrics(days: Annotated[int, Query(ge=1, le=30)] = 7) -> dict[str, Any
     data = querylog.metrics(days)
     settings = get_settings()
     data["daily_budget_usd"] = settings.daily_budget_usd
+    data["spent_today_usd"] = float(budget.spent_today_usd())
     data["evals"] = latest_eval_results(REPO_ROOT / "evals")
     return data
 
