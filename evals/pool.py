@@ -60,9 +60,10 @@ def main() -> None:
         if args.extend and q["id"] in pools:
             old = pools[q["id"]]
             fused = retrieve.hybrid(q["query"], 50, args.depth).ids
-            others = retrieve.bm25(q["query"], args.depth).ids + retrieve.vector(
-                q["query"], args.depth
-            ).ids
+            others = (
+                retrieve.bm25(q["query"], args.depth).ids
+                + retrieve.vector(q["query"], args.depth).ids
+            )
             new = list(dict.fromkeys(pid for pid in fused + others if pid not in old))
             if new:
                 pools[q["id"]] = old + new
