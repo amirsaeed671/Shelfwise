@@ -19,7 +19,7 @@ services:
       timeout: 3s
       retries: 30
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${SHELFWISE_DB_PORT:-5432}:5432"
 
   # One-shot: create the schema, then load the snapshot if the database is empty.
   seed:
@@ -29,6 +29,7 @@ services:
     command: ["sh", "-c", "alembic upgrade head && python /app/data/ingest.py load --if-empty"]
     depends_on:
       db: { condition: service_healthy }
+    healthcheck: { disable: true }
     restart: "no"
 
   api:

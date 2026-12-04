@@ -1,0 +1,267 @@
+# Shelfwise
+
+**AI product search that is measured, budgeted and safe.** Type what you need in plain words
+("sleep supplement without melatonin", "protien powder chocolate") and get ranked snacks,
+drinks and supplements, each with a one-line reason it matches.
+
+Under the hood: BM25 and vector search over 22,812 Open Food Facts products, merged with
+Reciprocal Rank Fusion, then reordered by a small LLM that may only *rerank*, never invent.
+Every change is scored against a labelled eval set in CI. Every search records its cost,
+latency and which path served it. A hard daily budget and a 2-second timeout fall back to
+the non-AI ranking, so search never breaks.
+
+| | nDCG@10 | MRR | Recall@20 | p95 latency | $ / 1k searches |
+|---|---|---|---|---|---|
+| Keyword (BM25) | 0.622 | 0.746 | 0.531 | 31 ms | $0 |
+| Meaning (vectors) | 0.659 | 0.796 | 0.607 | 16 ms | $0 |
+| **Hybrid (RRF)** | **0.691** | **0.847** | **0.634** | 36 ms | $0 |
+| Hybrid + LLM rerank | *not measured yet*¹ | | | target < 2.5 s | ≈ $0.65 (estimate) |
+
+60 queries, 2,190 graded judgements, from `evals/run.py`. ¹ The rerank eval needs an
+Anthropic API key and hasn't been run yet; see [Run the rerank eval](#run-the-rerank-eval).
+The table will be updated from `evals/results/` when it has.
+
+## Quick start
+
+You need Docker. An API key is optional.
+
+```bash
+git clone https://github.com/amirsaeed671/Shelfwise.git
+```
+
+```bash
+cd Shelfwise
+```
+
+```bash
+cp .env.example .env
+```
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:3000>. The first start builds the images and loads the snapshot,
+precomputed embeddings included (about a minute once the images are built). Later starts skip
+the load.
+
+- **Without a key** every search works. "AI rerank" results are served in hybrid order with
+  a *Basic ranking* badge explaining why.
+- **With a key** put `ANTHROPIC_API_KEY=...` in `.env` and restart the `api` service.
+- **To see the AI path without a key**, set `SHELFWISE_RERANK_PROVIDER=fake`: a free,
+  deterministic stand-in that ranks by name overlap and writes placeholder reasons.
+- Port 5432 already taken? Set `SHELFWISE_DB_PORT=55432`.
+
+Services: web on :3000, API on :8000 (`/docs` for OpenAPI, `/health`, `/metrics`),
+Postgres on :5432. Everything binds to 127.0.0.1.
+
+### Without Docker
+
+```bash
+cd apps/api && uv sync && uv run alembic upgrade head && uv run python ../../data/ingest.py load
+```
+
+```bash
+cd apps/api && uv run uvicorn shelfwise.main:app --reload --no-access-log
+```
+
+```bash
+cd apps/web && npm install && npm run dev
+```
+
+The API reads `SHELFWISE_DATABASE_URL` (default
+`postgresql://shelfwise:shelfwise@localhost:5432/shelfwise`); the database needs the `vector`
+extension available.
+
+## How it works
+
+```
+ query ─▶ validate + rate limit
+       ─▶ BM25 top 50 ┐
+          vector top 50┘─▶ RRF top 20
+       ─▶ budget/price check ──(no)──────────────┐
+       ─▶ LLM rerank (2 s) ──(timeout/error)─────┤
+       ─▶ validate IDs + reasons                 ▼
+       ─▶ results (path = rerank)       hybrid order (path = fallback-*)
+       ─▶ query_log row: tokens, $, latency, prompt version, path
+```
+
+Details, diagrams and the data model are in [docs/architecture.md](docs/architecture.md).
+Decisions are recorded as ADRs:
+
+1. [Postgres + pgvector, not a separate vector database](docs/adr/001-postgres-pgvector.md)
+2. [A local open embedding model, not a hosted API](docs/adr/002-local-embeddings.md)
+3. [Hybrid BM25 + vectors with RRF, not vectors alone](docs/adr/003-hybrid-rrf.md)
+4. [How the eval set was built, and its biases](docs/adr/004-eval-set.md)
+5. [Rerank the top 20 rather than generate answers](docs/adr/005-rerank-not-generate.md)
+6. [Model choice, pinned version, cost/quality tradeoff](docs/adr/006-model-choice.md)
+7. [Hosting for web, API and database](docs/adr/007-hosting.md)
+
+## Evals
+
+```bash
+cd apps/api && uv run python ../../evals/run.py --mode ci --check
+```
+
+- `evals/queries.jsonl`: 60 queries (plain, constraint, intent, misspelled), graded 0–3.
+- `evals/run.py`: nDCG@10, MRR, recall@20, unjudged@10, p50/p95 latency and cost per
+  1,000, overall and by query type. `--save` writes `evals/results/<timestamp>-<mode>.json`
+  with the git SHA, prompt version, model ID and embedding model.
+- **CI gate:** on every push and pull request, CI loads the snapshot into a fresh pgvector
+  database and fails if any mode's nDCG@10 is more than 0.02 below `evals/baseline.json`.
+- `evals/injection.py`: 12 planted-instruction attacks, each compared against a control run.
+
+### Run the rerank eval
+
+About 60 model calls, roughly $0.04 on `claude-haiku-5-5`:
+
+```bash
+cd apps/api && ANTHROPIC_API_KEY=... uv run python ../../evals/run.py --mode rerank --save --update-baseline
+```
+
+```bash
+cd apps/api && ANTHROPIC_API_KEY=... uv run python ../../evals/injection.py --save
+```
+
+Commit the new `evals/results/*.json` and `evals/baseline.json`. In CI, add the key as the
+`ANTHROPIC_API_KEY` repository secret and the rerank gate and injection checks switch on
+(never on forks).
+
+## Cost and safety controls
+
+- **Pinned model.** `prompts/rerank.v1.yaml` names an exact model ID. Changing the model or
+  prompt means a new version file and a new eval run.
+- **Price table.** `apps/api/shelfwise/costs.py`, keyed by model ID with the date checked.
+  An unpriced model is never called.
+- **Daily cap.** `SHELFWISE_DAILY_BUDGET_USD` (default $1.00, UTC day). Each call reserves
+  its worst-case cost first, so concurrent requests can't overshoot. Over the cap, search
+  falls back to hybrid and says so.
+- **Timeout.** 2 s, no retries; the fallback is the retry.
+- **Rerank, don't generate.** The model can only reorder 20 retrieved products. Unknown IDs
+  are dropped and counted; reasons are stripped of links and markup and capped at 140
+  characters.
+- **Untrusted product text.** Delimited, JSON-encoded and length-capped in the user turn,
+  never in the system prompt.
+- **Input validation and rate limiting** on `/search`: 2–200 characters, a safe character
+  set, 30 searches a minute per IP.
+- **Observability.** `/metrics` (and the web page of the same name): searches per day,
+  fallback rate, p50/p95 with and without rerank, cost per 1,000, budget left, latest evals.
+
+## Data handling
+
+- **What goes to the model:** the shopper's query and public product data (names, brands,
+  categories, labels, allergens, nutrition, ingredients). Nothing else. No account, cookie
+  or personal data is collected.
+- **What is logged:** each search's text, the path that served it, tokens, cost and latency,
+  in `query_log`. **No IP address or user identifier is stored.** IPs are used only as
+  in-memory rate-limit keys.
+- **Retention:** rows older than 30 days (`SHELFWISE_LOG_RETENTION_DAYS`) are deleted when
+  the API starts. On a long-running deployment, also run `querylog.purge_old()` daily.
+- **Secrets:** API keys live in environment variables only, never in the repository.
+  `.env` is git-ignored and CI runs gitleaks on every push.
+- **Model provider:** queries and product data sent for reranking are processed by
+  Anthropic under its API terms.
+
+## Known limits
+
+- **The rerank's quality gain is not measured yet** (it needs a key). The labels were drafted
+  by an AI model, so a measured gain will be an upper bound until people re-label a sample
+  (ADR-004).
+- **60 queries, not 150.** That's enough to catch regressions of about 0.02 nDCG@10, not to
+  rank close alternatives. Per-type numbers rest on 15 queries each.
+- **Retrieval doesn't understand negation or numbers.** "Without melatonin" and "under 200
+  kcal" are only handled if the rerank runs. The fallback can show products the shopper
+  excluded.
+- **Recall is capped at the hybrid top 20.** If the right product isn't there, the rerank
+  can't find it (hybrid recall@20 is 0.63).
+- **Reasons are generated, not verified.** They come from fields the model was shown, but a
+  reason can overstate a fact. Don't treat them as nutrition or allergy advice.
+- **Open Food Facts data is crowd-sourced.** Nutrition and allergen fields can be missing or
+  wrong. Products are English-market only, in three shelves, a 22,812-item sample.
+- **Rate limiting and budget reservations are per process.** Scaling the API out needs a
+  shared store (spend itself is shared through Postgres).
+- **Approximate vector search.** HNSW results depend on insert order; reloading the database
+  differently can move vector nDCG@10 by a few thousandths.
+- **English only.** Queries in other languages are accepted but retrieval is tuned for
+  English.
+
+## Deploy
+
+Not deployed yet. The plan (ADR-007): web on Vercel, the API container on Fly.io, Postgres
+with pgvector on a managed provider (Supabase or Neon).
+
+1. **Database.** Create a Postgres 16 database with pgvector. From your machine:
+   `SHELFWISE_DATABASE_URL=... uv run alembic upgrade head`, then
+   `SHELFWISE_DATABASE_URL=... uv run python ../../data/ingest.py load`.
+2. **API.** `fly launch --dockerfile apps/api/Dockerfile` from the repository root, one 1 GB
+   machine with `min_machines_running = 1`. Secrets: `fly secrets set
+   SHELFWISE_DATABASE_URL=... ANTHROPIC_API_KEY=...`. Env: `SHELFWISE_TRUST_PROXY_HEADERS=true`,
+   `SHELFWISE_CORS_ORIGINS='["https://your-web-domain"]'`, `SHELFWISE_DAILY_BUDGET_USD`.
+3. **Web.** Import `apps/web` in Vercel; set `NEXT_PUBLIC_API_URL` per environment.
+4. **Promotion.** Pull request → Vercel preview against a staging API and database → merge to
+   `main` once CI (including the eval gate) is green → production web deploy, then
+   `fly deploy` for the API. Prompt or model changes ship only with a committed eval result.
+
+## Repository layout
+
+```
+apps/api/        FastAPI service (retrieve, rerank, budget, costs, guard) + pytest
+apps/web/        Next.js app + Vitest + Playwright
+prompts/         versioned rerank prompts, model pinned
+evals/           queries, grades, pools, runner, injection cases, baseline, results
+data/            Open Food Facts ingest and the committed snapshot
+docs/            architecture and ADRs
+```
+
+## Development
+
+```bash
+cd apps/api && uv run ruff check . ../../evals ../../data && uv run mypy shelfwise tests && uv run pytest
+```
+
+```bash
+cd apps/web && npm run lint && npm run typecheck && npm test && npx playwright test
+```
+
+Database-backed tests in `apps/api/tests/test_db.py` skip themselves when Postgres isn't
+reachable. Playwright mocks the API, so E2E needs no database or key.
+
+## AI collaboration
+
+This project was built with **Claude Code** (Anthropic) working in a cloud session from a
+written project plan.
+
+- **What the AI did:** most of the implementation. That covers the ingest filters, the
+  schema, BM25 in SQL, retrieval and RRF, the rerank pipeline and fallbacks, the cost and
+  budget logic, the eval runner, the tests, the web app, CI, Docker and these docs. It also
+  **drafted the 2,190 relevance grades** (see the bias note in ADR-004).
+- **What the owner did:** set the goals, success criteria, stack and milestones; chose the
+  grading rubric and what counts as a regression; reviews the decisions recorded in the ADRs;
+  and owns the remaining human steps (the human re-labelling sample, the keyed rerank eval,
+  deployment).
+- **Where the AI got it wrong (and how it was caught):**
+  - Its first BM25 query computed scores at query time and took about 480 ms. Profiling led to
+    precomputed per-term weights (1–65 ms, identical rankings).
+  - Its first eval pools left 110 of the hybrid's top-20 products unjudged, because they came
+    from depth 50, not 20. The `unjudged@10` metric exposed it; the pools were extended and
+    graded.
+  - Text hashes for precomputed embeddings were stored as NumPy `S8` bytes, which silently
+    drop trailing zero bytes. About 1 in 256 vectors failed to match and were re-embedded. A
+    count in the load log gave it away; the hashes are now `uint64`.
+  - The budget tests passed a $0 "fake" model, so the budget never applied. The tests failed
+    and now use a reranker priced like the real one.
+  - The web home page called a client-only helper from a server component. The Playwright run
+    caught it before any user would have.
+  - The labels themselves are model judgements: the biggest open risk, not yet checked by
+    people.
+
+## Credits and licence
+
+Product data © [Open Food Facts](https://world.openfoodfacts.org) contributors, available
+under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/);
+individual contents under the Database Contents License, images under CC BY-SA. The
+snapshot in `data/snapshot/` is a filtered derivative database and is shared under the ODbL.
+
+Embeddings: [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) (MIT).
+
+Code: MIT, see [LICENSE](LICENSE).

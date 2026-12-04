@@ -11,7 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     FASTEMBED_CACHE_PATH=/opt/models \
     HF_HUB_DISABLE_XET=1
 
-COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
+RUN pip install --no-cache-dir "uv>=0.11,<0.12"
 WORKDIR /app/apps/api
 
 # Dependencies first, for layer caching.
@@ -37,4 +37,6 @@ USER shelfwise
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=5 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"
-CMD ["uvicorn", "shelfwise.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+# No access log: it would write client IPs to stdout, and the data-handling statement says
+# IPs are never stored. Searches are recorded in query_log instead, without IPs.
+CMD ["uvicorn", "shelfwise.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--no-access-log"]
