@@ -40,7 +40,7 @@ become a GitHub issue with the label shown.
       (`evals/run.py --mode rerank --save --update-baseline`)
 - [ ] `ci` Add the `ANTHROPIC_API_KEY` repository secret so the rerank gate runs on `main`
 
-## M4: Safety, metrics, ship (deploy pending)
+## M4: Safety, metrics, ship
 
 - [x] `security` `injection.jsonl` (12 cases) and a control-vs-attack runner
 - [x] `security` Product text delimited, JSON-encoded, capped; never in the system prompt
@@ -50,7 +50,9 @@ become a GitHub issue with the label shown.
 - [x] `docs` Architecture diagram and data model; ADR-007
 - [x] `docs` Known limits, AI collaboration note, data handling statement
 - [ ] `security` **Run the injection eval against the real model** and publish the result
-- [ ] `deploy` Deploy web (Vercel), API (Fly.io) and DB (managed Postgres + pgvector)
+- [x] `deploy` Web on Vercel; API + Postgres/pgvector on a Fly Sprite (ADR-007)
+- [ ] `deploy` Set `ANTHROPIC_API_KEY` on the deployed API so rerank serves live traffic
+- [ ] `deploy` Check the Sprite proxy sets `X-Forwarded-For`, then enable `SHELFWISE_TRUST_PROXY_HEADERS`
 - [ ] `ops` Daily `query_log` purge job on the deployed API (start-up purge exists)
 
 ## v2 ideas

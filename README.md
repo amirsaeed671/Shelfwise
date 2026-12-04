@@ -184,25 +184,46 @@ Commit the new `evals/results/*.json` and `evals/baseline.json`. In CI, add the 
   at 23k products) so results are identical on every database. Past a few hundred thousand
   products, switch to the HNSW index (`SHELFWISE_VECTOR_EXACT=false`), which is approximate
   and depends on insert order.
+- **The demo API sleeps when idle.** It runs on one Fly Sprite with its database (ADR-007).
+  The first search after a quiet spell waits a few seconds for the wake-up and model load,
+  and there is no failover.
 - **English only.** Queries in other languages are accepted but retrieval is tuned for
   English.
 
 ## Deploy
 
-Not deployed yet. The plan (ADR-007): web on Vercel, the API container on Fly.io, Postgres
-with pgvector on a managed provider (Supabase or Neon).
+**Live:** web at <https://shelfwise-ruby.vercel.app>, API at
+<https://shelfwise-api-b7gyi.sprites.app> (`/health`, `/metrics`). Why this layout: ADR-007.
 
-1. **Database.** Create a Postgres 16 database with pgvector. From your machine:
-   `SHELFWISE_DATABASE_URL=... uv run alembic upgrade head`, then
-   `SHELFWISE_DATABASE_URL=... uv run python ../../data/ingest.py load`.
-2. **API.** `fly launch --dockerfile apps/api/Dockerfile` from the repository root, one 1 GB
-   machine with `min_machines_running = 1`. Secrets: `fly secrets set
-   SHELFWISE_DATABASE_URL=... ANTHROPIC_API_KEY=...`. Env: `SHELFWISE_TRUST_PROXY_HEADERS=true`,
-   `SHELFWISE_CORS_ORIGINS='["https://your-web-domain"]'`, `SHELFWISE_DAILY_BUDGET_USD`.
-3. **Web.** Import `apps/web` in Vercel; set `NEXT_PUBLIC_API_URL` per environment.
-4. **Promotion.** Pull request → Vercel preview against a staging API and database → merge to
-   `main` once CI (including the eval gate) is green → production web deploy, then
-   `fly deploy` for the API. Prompt or model changes ship only with a committed eval result.
+- **Web on Vercel.** Project root `apps/web`, linked to this repository: pushes to `main`
+  deploy production, pull requests get previews. `NEXT_PUBLIC_API_URL` is set to the API URL
+  (it is baked in at build time, so changing it needs a redeploy).
+- **API + Postgres on one Fly Sprite.** Two Sprite services from `deploy/sprite/`:
+  `postgres` (Postgres 18 + pgvector) and `api` (uvicorn on :8000, which the Sprite URL
+  routes to). Settings are in `~/config/api.env`; see `deploy/sprite/api.env.example`.
+
+To rebuild the Sprite from scratch:
+
+1. Install `postgresql-18` and `postgresql-18-pgvector`; create the `shelfwise` role and
+   database and `CREATE EXTENSION vector`.
+2. `git clone` this repository to `~/app`, then in `~/app/apps/api`: `uv sync --frozen
+   --no-dev`, `alembic upgrade head`, `python ../../data/ingest.py load` (about a minute; it
+   uses the committed vectors).
+3. Register the services: `sprite-env services create postgres --cmd
+   ~/app/deploy/sprite/run-postgres.sh`, then `sprite-env services create api --cmd
+   ~/app/deploy/sprite/run-api.sh --needs postgres --http-port 8000`.
+4. Make the URL public: `sprite url update --auth public` (from the `sprite` CLI).
+5. Add the web domain to `SHELFWISE_CORS_ORIGINS` and restart `api`.
+
+**Updating the API:** `git pull` in `~/app` on the Sprite, `uv sync --frozen --no-dev`,
+`alembic upgrade head` if migrations changed, then `sprite-env services restart api`.
+Prompt or model changes ship only with a committed eval result.
+
+**Rerank in production** needs `ANTHROPIC_API_KEY` in `~/config/api.env`. Without it every
+rerank request is served by the hybrid ranking and labelled `fallback-disabled`.
+
+`docker compose up` remains the reference setup, and the proposed Fly app + managed
+Postgres layout still works from `apps/api/Dockerfile` (ADR-007).
 
 ## Repository layout
 
