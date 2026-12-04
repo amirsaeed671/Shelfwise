@@ -12,12 +12,12 @@ the non-AI ranking, so search never breaks.
 
 | | nDCG@10 | MRR | Recall@20 | p95 latency | $ / 1k searches |
 |---|---|---|---|---|---|
-| Keyword (BM25) | 0.622 | 0.746 | 0.531 | 31 ms | $0 |
-| Meaning (vectors) | 0.659 | 0.796 | 0.607 | 16 ms | $0 |
-| **Hybrid (RRF)** | **0.691** | **0.847** | **0.634** | 36 ms | $0 |
+| Keyword (BM25) | 0.620 | 0.746 | 0.527 | 28 ms | $0 |
+| Meaning (vectors) | 0.661 | 0.818 | 0.600 | 42 ms | $0 |
+| **Hybrid (RRF)** | **0.689** | **0.839** | **0.624** | 60 ms | $0 |
 | Hybrid + LLM rerank | *not measured yet*¹ | | | target < 2.5 s | ≈ $0.65 (estimate) |
 
-60 queries, 2,190 graded judgements, from `evals/run.py`. ¹ The rerank eval needs an
+60 queries, 2,245 graded judgements, from `evals/run.py`. ¹ The rerank eval needs an
 Anthropic API key and hasn't been run yet; see [Run the rerank eval](#run-the-rerank-eval).
 The table will be updated from `evals/results/` when it has.
 
@@ -173,15 +173,17 @@ Commit the new `evals/results/*.json` and `evals/baseline.json`. In CI, add the 
   kcal" are only handled if the rerank runs. The fallback can show products the shopper
   excluded.
 - **Recall is capped at the hybrid top 20.** If the right product isn't there, the rerank
-  can't find it (hybrid recall@20 is 0.63).
+  can't find it (hybrid recall@20 is 0.62).
 - **Reasons are generated, not verified.** They come from fields the model was shown, but a
   reason can overstate a fact. Don't treat them as nutrition or allergy advice.
 - **Open Food Facts data is crowd-sourced.** Nutrition and allergen fields can be missing or
   wrong. Products are English-market only, in three shelves, a 22,812-item sample.
 - **Rate limiting and budget reservations are per process.** Scaling the API out needs a
   shared store (spend itself is shared through Postgres).
-- **Approximate vector search.** HNSW results depend on insert order; reloading the database
-  differently can move vector nDCG@10 by a few thousandths.
+- **Exact vector search doesn't scale forever.** Vectors are scanned exactly (about 20 ms
+  at 23k products) so results are identical on every database. Past a few hundred thousand
+  products, switch to the HNSW index (`SHELFWISE_VECTOR_EXACT=false`), which is approximate
+  and depends on insert order.
 - **English only.** Queries in other languages are accepted but retrieval is tuned for
   English.
 
@@ -234,7 +236,7 @@ written project plan.
 - **What the AI did:** most of the implementation. That covers the ingest filters, the
   schema, BM25 in SQL, retrieval and RRF, the rerank pipeline and fallbacks, the cost and
   budget logic, the eval runner, the tests, the web app, CI, Docker and these docs. It also
-  **drafted the 2,190 relevance grades** (see the bias note in ADR-004).
+  **drafted the 2,245 relevance grades** (see the bias note in ADR-004).
 - **What the owner did:** set the goals, success criteria, stack and milestones; chose the
   grading rubric and what counts as a regression; reviews the decisions recorded in the ADRs;
   and owns the remaining human steps (the human re-labelling sample, the keyed rerank eval,

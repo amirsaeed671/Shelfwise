@@ -60,7 +60,7 @@ export default function AboutEvals() {
           For each query we pooled the top 20 from keyword search, the top 20 from vector search
           and the top 20 from the hybrid, and graded every pooled product from 0 to 3: 3 is exactly
           what was asked, 2 a good answer, 1 related, 0 irrelevant or breaking an explicit
-          exclusion. That is 2,190 judgements, about 36 per query.
+          exclusion. That is 2,245 judgements, about 37 per query.
         </p>
         <p>
           A product outside the pool counts as 0. The runner reports the share of top-10 results

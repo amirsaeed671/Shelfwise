@@ -27,7 +27,7 @@ same model without PyTorch, which keeps the API image around 1 GB smaller and st
 
 - No embedding cost and no embedding outages. Query embedding takes about 5–10 ms on CPU.
 - A small model is weaker on intent queries than a large hosted one. The evals show it:
-  vector-only scores 0.50 nDCG@10 on intent queries against 0.88 on plain ones. That gap is
+  vector-only scores 0.53 nDCG@10 on intent queries against 0.88 on plain ones. That gap is
   the reranker's job.
 - Changing the model or `product_text()` means re-embedding everything and re-running the
   evals. The hash check makes stale vectors visible rather than silent.

@@ -1,7 +1,7 @@
 """Step 1 of a search: retrieve candidates.
 
 - BM25 (Okapi, k1=1.2, b=0.75) over Postgres full-text lexemes, scored in SQL.
-- Vector search with pgvector (cosine distance, HNSW index).
+- Vector search with pgvector (cosine distance; exact scan by default, HNSW optional).
 - Reciprocal Rank Fusion to merge the two lists.
 
 See docs/adr/003-hybrid-rrf.md.
@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from shelfwise import embeddings
+from shelfwise.config import get_settings
 from shelfwise.db import connection
 
 BM25_K1 = 1.2
@@ -65,12 +66,24 @@ def bm25(query: str, k: int = 50) -> Ranked:
     )
 
 
-def vector(query: str, k: int = 50) -> Ranked:
+def vector(query: str, k: int = 50, exact: bool | None = None) -> Ranked:
+    """Nearest products by cosine distance.
+
+    exact=True scans every vector (about 20 ms at 23k products) and gives the same answer on
+    every database; HNSW is approximate and its graph depends on insert order, which moved
+    eval scores by up to 0.007 nDCG@10 between two loads of the same snapshot. Switch to HNSW
+    (SHELFWISE_VECTOR_EXACT=false) once the catalogue is large enough for the scan to hurt.
+    """
+    if exact is None:
+        exact = get_settings().vector_exact
     started = time.perf_counter()
     vec = embeddings.embed_query(query)
-    with connection() as conn:
-        # Recall over speed: the default ef_search (40) can return fewer than k rows.
-        conn.execute(f"SET hnsw.ef_search = {max(40, int(k) * 2)}")
+    with connection() as conn, conn.transaction():
+        if exact:
+            conn.execute("SET LOCAL enable_indexscan = off")
+        else:
+            # Recall over speed: the default ef_search (40) can return fewer than k rows.
+            conn.execute(f"SET LOCAL hnsw.ef_search = {max(40, int(k) * 2)}")
         rows = conn.execute(
             VECTOR_SQL, {"vec": vec, "k": k, "model_id": embeddings.MODEL_ID}
         ).fetchall()

@@ -40,7 +40,7 @@ the call ends. Retrieval and embeddings cost nothing per query (ADR-002).
 
 - **The quality claim is not measured yet.** Running `evals/run.py --mode rerank --save`
   needs an `ANTHROPIC_API_KEY`; the result file will record nDCG@10, cost per 1,000 and p95
-  next to the hybrid baseline (0.691 nDCG@10, p95 36 ms). If the rerank does not beat
+  next to the hybrid baseline (0.689 nDCG@10, p95 60 ms). If the rerank does not beat
   the hybrid by more than the 0.02 noise band, that is the result, and the default mode
   should become `hybrid`. See ADR-004 for why any measured gain is an upper bound.
 - A larger model (`claude-sonnet-5-5`, about 20× the price) is the obvious comparison and is

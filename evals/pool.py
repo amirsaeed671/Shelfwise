@@ -46,7 +46,8 @@ def main() -> None:
     parser.add_argument(
         "--extend",
         action="store_true",
-        help="keep existing pools and append the hybrid top-N that is not yet in them; "
+        help="keep existing pools and append any bm25, vector or hybrid top-N product not yet in "
+        "them; "
         "prints only the new products (grade them on a `qid+` line in grades.txt)",
     )
     args = parser.parse_args()
@@ -59,7 +60,10 @@ def main() -> None:
         if args.extend and q["id"] in pools:
             old = pools[q["id"]]
             fused = retrieve.hybrid(q["query"], 50, args.depth).ids
-            new = [pid for pid in fused if pid not in old]
+            others = retrieve.bm25(q["query"], args.depth).ids + retrieve.vector(
+                q["query"], args.depth
+            ).ids
+            new = list(dict.fromkeys(pid for pid in fused + others if pid not in old))
             if new:
                 pools[q["id"]] = old + new
                 products = retrieve.fetch_products(new)

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     retrieve_depth: int = 50  # candidates taken from each retriever before RRF
     candidates: int = 20  # results returned / sent to the reranker
     rrf_k: int = 60
+    vector_exact: bool = True  # exact scan: deterministic; HNSW when the catalogue outgrows it
 
     # Rerank
     rerank_provider: RerankProvider = "anthropic"

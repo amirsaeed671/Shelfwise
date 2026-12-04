@@ -15,8 +15,10 @@ judged by eyeballing a handful of searches.
   The plan's target was about 150; its risk table allows shipping with 60 first, which is
   what this is.
 - **Pooling.** For each query we graded the union of the BM25 top 20, the vector top 20
-  and the hybrid top 20 (`evals/pool.py`, pools in `evals/pools.json`): on average 36
-  products per query, 2,190 judgements in total.
+  and the hybrid top 20 (`evals/pool.py`, pools in `evals/pools.json`): on average 37
+  products per query, 2,245 judgements in total. The pools were extended twice, each time a
+  retrieval change surfaced unjudged products (`pool.py --extend`, `q001+` lines in
+  `grades.txt`).
 - **Graded labels, 0–3:** 3 is exactly what was asked and meets every stated constraint;
   2 is a good answer (right type, a constraint unknown or slightly off); 1 is related; 0 is
   irrelevant *or contains something the query explicitly excludes* (melatonin for "no

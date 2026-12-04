@@ -41,7 +41,7 @@ top 10. It never introduces products.
 - Reasons are grounded in fields the model was shown, but not verified against them. A
   reason can still overstate ("high protein" for 12 g), which is a known limit.
 - Recall is capped by retrieval: if the right product isn't in the hybrid top 20, the
-  rerank can't find it. Hybrid recall@20 is 0.63 on the eval set.
+  rerank can't find it. Hybrid recall@20 is 0.62 on the eval set.
 - Unit tests cover the escaping and validation without a model. The real-model injection
   run needs an API key. Its result is published in `evals/results/` when it runs; until
   then this ADR claims the defences, not the measured resistance.

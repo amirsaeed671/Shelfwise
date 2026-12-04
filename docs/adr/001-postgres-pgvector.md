@@ -16,7 +16,8 @@ Use one Postgres 16 database with the pgvector extension:
 
 - `products` holds the catalogue and a generated, field-weighted `tsvector`.
 - `bm25_*` tables hold a precomputed BM25 index (see ADR-003).
-- `product_embeddings` holds 384-dimension vectors with an HNSW index (cosine distance).
+- `product_embeddings` holds 384-dimension vectors, searched by cosine distance, with an
+  HNSW index ready for when the catalogue outgrows an exact scan.
 - `query_log` holds one row per search: path, tokens, cost, latency, prompt version.
 
 Schema changes go through Alembic migrations.
@@ -27,8 +28,10 @@ Schema changes go through Alembic migrations.
   retrieval read the same snapshot, so they can never disagree about which products exist.
 - The budget check is a `SUM` over `query_log`, so the spend cap is shared by every API
   process for free.
-- HNSW in pgvector is approximate and depends on insert order. Two databases loaded in a
-  different order can return slightly different vector results; in our test the difference
-  was +0.004 nDCG@10. CI always loads the snapshot the same way, so its numbers are stable.
+- HNSW in pgvector is approximate and its graph depends on insert order: CI's fresh database
+  scored vector search 0.007 nDCG@10 higher than the development database, from the same
+  snapshot. That eats a third of the 0.02 regression budget, so vector search is an exact
+  scan by default (about 20 ms at this size) and every database returns the same results.
+  HNSW is one setting away (`SHELFWISE_VECTOR_EXACT=false`) for a larger catalogue.
 - Past a few million products, or with heavy filtered vector search, a dedicated engine
-  could be faster. At this size p95 retrieval is under 50 ms, so that is a later problem.
+  could be faster. At this size p95 retrieval is about 60 ms, so that is a later problem.

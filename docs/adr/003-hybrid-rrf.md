@@ -19,7 +19,9 @@ length normalisation, so common words dominate.
    brand, categories and labels ×2; ingredients ×1. Per-term, per-product weights are
    precomputed at load time into `bm25_postings.weight`, so a query is a `SUM` over an
    index lookup. This took BM25 from about 480 ms to 1–65 ms with identical rankings.
-2. **Vector search** over the top 50 by cosine distance (HNSW, `ef_search` = 2k).
+2. **Vector search** over the top 50 by cosine distance: an exact scan by default (about
+   20 ms, identical on every database), or the HNSW index with `ef_search` = 2k when the
+   catalogue grows (`SHELFWISE_VECTOR_EXACT=false`).
 3. **Reciprocal Rank Fusion**: score = Σ 1 / (60 + rank) over both lists, depth 50 each,
    top 20 returned. Ties break on best single rank, then ID, so results are deterministic.
 
@@ -32,7 +34,7 @@ On the 60-query eval set (nDCG@10):
 | | plain | constraint | intent | misspelled | all |
 |---|---|---|---|---|---|
 | BM25 | **0.93** | 0.63 | 0.47 | 0.46 | 0.62 |
-| Vector | 0.88 | 0.58 | 0.50 | **0.68** | 0.66 |
+| Vector | 0.88 | 0.58 | 0.53 | **0.65** | 0.66 |
 | Hybrid (RRF) | 0.92 | **0.64** | **0.57** | 0.63 | **0.69** |
 
 - The hybrid is never the worst and is best overall: +0.07 over BM25 and +0.03 over vectors.

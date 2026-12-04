@@ -1,33 +1,33 @@
 {
  "modes": {
   "bm25": {
-   "git_sha": "38f1760-dirty",
+   "git_sha": "9d0fcf7-dirty",
    "model_id": null,
    "mrr": 0.7457,
-   "ndcg@10": 0.6215,
+   "ndcg@10": 0.6201,
    "prompt_version": null,
-   "recall@20": 0.531,
-   "run_at": "20261204T113104Z",
+   "recall@20": 0.5274,
+   "run_at": "20261204T114844Z",
    "unjudged@10": 0.0
   },
   "hybrid": {
-   "git_sha": "38f1760-dirty",
+   "git_sha": "9d0fcf7-dirty",
    "model_id": null,
-   "mrr": 0.8473,
-   "ndcg@10": 0.6906,
+   "mrr": 0.8388,
+   "ndcg@10": 0.6892,
    "prompt_version": null,
-   "recall@20": 0.6342,
-   "run_at": "20261204T113104Z",
+   "recall@20": 0.6236,
+   "run_at": "20261204T114844Z",
    "unjudged@10": 0.0
   },
   "vector": {
-   "git_sha": "38f1760-dirty",
+   "git_sha": "9d0fcf7-dirty",
    "model_id": null,
-   "mrr": 0.7964,
-   "ndcg@10": 0.6594,
+   "mrr": 0.8178,
+   "ndcg@10": 0.6605,
    "prompt_version": null,
-   "recall@20": 0.6073,
-   "run_at": "20261204T113104Z",
+   "recall@20": 0.6003,
+   "run_at": "20261204T114844Z",
    "unjudged@10": 0.0
   }
  },

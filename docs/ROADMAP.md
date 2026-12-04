@@ -18,7 +18,7 @@ become a GitHub issue with the label shown.
 ## M2: Evals ✅ (with 60 queries, not 150)
 
 - [x] `evals` 60 queries across plain, constraint, intent and misspelled
-- [x] `evals` Pooled labels 0–3 (2,190 judgements)
+- [x] `evals` Pooled labels 0–3 (2,245 judgements)
 - [x] `evals` `run.py`: nDCG@10, MRR, recall@20, unjudged@10, latency, cost
 - [x] `evals` BM25, vector and hybrid scored; `baseline.json` committed
 - [x] `ci` Eval gate: fail on a drop of more than 0.02 nDCG@10

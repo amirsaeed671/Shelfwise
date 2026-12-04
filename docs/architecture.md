@@ -13,7 +13,7 @@ flowchart TB
     guard --> retrieve
     subgraph retrieve [1 · Retrieve]
       bm25["BM25 in Postgres<br/>top 50"]
-      vec["pgvector HNSW<br/>top 50"]
+      vec["pgvector exact cosine<br/>top 50"]
       rrf["Reciprocal Rank Fusion<br/>top 20"]
       bm25 --> rrf
       vec --> rrf
@@ -52,7 +52,7 @@ The same pipeline in text, for places that don't render Mermaid:
    common punctuation only. A per-IP sliding window allows 30 searches a minute; the IP is
    an in-memory key and is never written anywhere.
 2. **Retrieve.** BM25 and vector search each return 50 candidates. RRF (k = 60) merges them
-   and keeps 20. Typical time: 15–45 ms (eval p95: 36 ms).
+   and keeps 20. Typical time: 20–60 ms (eval p95: 60 ms).
 3. **Budget.** The API prices the call before making it: the worst case is the input
    characters ÷ 3 as tokens plus `max_tokens` of output. It reserves that amount against
    today's spend (`SUM(query_log.cost_usd)` since 00:00 UTC, plus in-flight reservations).
@@ -119,7 +119,7 @@ erDiagram
   product_embeddings {
     text product_id PK
     text model_id FK
-    vector embedding "384-d, HNSW cosine"
+    vector embedding "384-d, cosine (HNSW index available)"
   }
   query_log {
     bigint id PK
