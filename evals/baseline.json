@@ -1,0 +1,35 @@
+{
+ "modes": {
+  "bm25": {
+   "git_sha": "38f1760-dirty",
+   "model_id": null,
+   "mrr": 0.7457,
+   "ndcg@10": 0.6215,
+   "prompt_version": null,
+   "recall@20": 0.531,
+   "run_at": "20261204T113104Z",
+   "unjudged@10": 0.0
+  },
+  "hybrid": {
+   "git_sha": "38f1760-dirty",
+   "model_id": null,
+   "mrr": 0.8473,
+   "ndcg@10": 0.6906,
+   "prompt_version": null,
+   "recall@20": 0.6342,
+   "run_at": "20261204T113104Z",
+   "unjudged@10": 0.0
+  },
+  "vector": {
+   "git_sha": "38f1760-dirty",
+   "model_id": null,
+   "mrr": 0.7964,
+   "ndcg@10": 0.6594,
+   "prompt_version": null,
+   "recall@20": 0.6073,
+   "run_at": "20261204T113104Z",
+   "unjudged@10": 0.0
+  }
+ },
+ "tolerance": 0.02
+}

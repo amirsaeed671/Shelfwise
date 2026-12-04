@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
+import numpy as np
 from psycopg.types.json import Jsonb
 
 from shelfwise import embeddings
@@ -89,7 +92,7 @@ def rebuild_bm25() -> dict[str, Any]:
     return {**stats, "terms": terms["n"]}
 
 
-def embed_products(products: list[dict[str, Any]], batch: int = 512) -> int:
+def _register_model() -> None:
     with connection() as conn:
         conn.execute(
             """
@@ -105,6 +108,19 @@ def embed_products(products: list[dict[str, Any]], batch: int = 512) -> int:
                 embeddings.QUERY_INSTRUCTION,
             ),
         )
+
+
+def _count_embedded() -> None:
+    with connection() as conn:
+        conn.execute(
+            "UPDATE embedding_models SET products_embedded = "
+            "(SELECT count(*) FROM product_embeddings WHERE model_id = %s) WHERE model_id = %s",
+            (embeddings.MODEL_ID, embeddings.MODEL_ID),
+        )
+
+
+def embed_products(products: list[dict[str, Any]], batch: int = 512) -> int:
+    _register_model()
     done = 0
     started = time.monotonic()
     for i in range(0, len(products), batch):
@@ -123,16 +139,69 @@ def embed_products(products: list[dict[str, Any]], batch: int = 512) -> int:
         done += len(chunk)
         rate = done / max(time.monotonic() - started, 1e-6)
         _log(f"  embedded {done:,}/{len(products):,} ({rate:.0f}/s)")
-    with connection() as conn:
-        conn.execute(
-            "UPDATE embedding_models SET products_embedded = "
-            "(SELECT count(*) FROM product_embeddings WHERE model_id = %s) WHERE model_id = %s",
-            (embeddings.MODEL_ID, embeddings.MODEL_ID),
-        )
+    _count_embedded()
     return done
 
 
-def load_products(products: list[dict[str, Any]], embed: bool = True) -> None:
+def _text_hash(p: dict[str, Any]) -> int:
+    return int.from_bytes(hashlib.sha1(embeddings.product_text(p).encode()).digest()[:8], "big")
+
+
+def export_embeddings(products: list[dict[str, Any]], path: Path) -> int:
+    """Write the stored embeddings of `products` to a compressed .npz (float16).
+
+    Each vector is stored with a hash of the text it was computed from, so a loader can tell
+    when product data or product_text() changed and the vector is stale.
+    """
+    by_id = {p["id"]: p for p in products}
+    with connection() as conn:
+        rows = conn.execute(
+            "SELECT product_id, embedding FROM product_embeddings WHERE model_id = %s "
+            "ORDER BY product_id",
+            (embeddings.MODEL_ID,),
+        ).fetchall()
+    rows = [r for r in rows if r["product_id"] in by_id]
+    ids = np.array([r["product_id"] for r in rows])
+    vectors = np.stack([np.asarray(r["embedding"].to_numpy(), dtype=np.float16) for r in rows])
+    hashes = np.array([_text_hash(by_id[i]) for i in ids], dtype=np.uint64)
+    np.savez_compressed(
+        path, ids=ids, vectors=vectors, text_sha1=hashes, model_id=np.array(embeddings.MODEL_ID)
+    )
+    return len(rows)
+
+
+def load_precomputed(products: list[dict[str, Any]], path: Path, batch: int = 2000) -> int:
+    """Insert vectors from export_embeddings() for products whose text hasn't changed."""
+    data = np.load(path)
+    if str(data["model_id"]) != embeddings.MODEL_ID:
+        _log(f"  {path.name} is for {data['model_id']}, not {embeddings.MODEL_ID}: ignored")
+        return 0
+    index = {pid: i for i, pid in enumerate(data["ids"].tolist())}
+    hashes, vectors = data["text_sha1"], data["vectors"]
+    rows = []
+    for p in products:
+        i = index.get(p["id"])
+        if i is not None and int(hashes[i]) == _text_hash(p):
+            rows.append((p["id"], embeddings.MODEL_ID, vectors[i].astype(np.float32)))
+    _register_model()
+    for start in range(0, len(rows), batch):
+        with connection() as conn, conn.transaction(), conn.cursor() as cur:
+            cur.executemany(
+                """
+                INSERT INTO product_embeddings (product_id, model_id, embedding)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (product_id) DO UPDATE SET model_id = EXCLUDED.model_id,
+                    embedding = EXCLUDED.embedding
+                """,
+                rows[start : start + batch],
+            )
+    _count_embedded()
+    return len(rows)
+
+
+def load_products(
+    products: list[dict[str, Any]], embed: bool = True, precomputed: Path | None = None
+) -> None:
     _log(f"Loading {len(products):,} products")
     t = time.monotonic()
     upsert_products(products)
@@ -140,6 +209,13 @@ def load_products(products: list[dict[str, Any]], embed: bool = True) -> None:
     t = time.monotonic()
     stats = rebuild_bm25()
     _log(f"  BM25 index rebuilt in {time.monotonic() - t:.1f} s: {json.dumps(stats, default=str)}")
+    if embed and precomputed is not None and precomputed.exists():
+        t = time.monotonic()
+        n = load_precomputed(products, precomputed)
+        _log(
+            f"  {n:,} precomputed embeddings loaded from {precomputed.name} in "
+            f"{time.monotonic() - t:.1f} s"
+        )
     if embed:
         with connection() as conn:
             have = {

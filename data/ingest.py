@@ -33,6 +33,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent
 DEFAULT_SNAPSHOT = ROOT / "snapshot" / "products.jsonl.gz"
 DEFAULT_REPORT = ROOT / "snapshot" / "REPORT.md"
+DEFAULT_VECTORS = ROOT / "snapshot" / "embeddings.bge-small-en-v1.5.npz"
 OFF_CSV_URL = "https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz"
 
 ENGLISH_COUNTRIES = {
@@ -293,14 +294,22 @@ def iter_snapshot(path: Path) -> Iterator[dict[str, Any]]:
                 yield json.loads(line)
 
 
-def load(snapshot: Path, limit: int | None, skip_embeddings: bool) -> None:
+def load(snapshot: Path, limit: int | None, skip_embeddings: bool, vectors: Path | None) -> None:
     sys.path.insert(0, str(ROOT.parent / "apps" / "api"))
     from shelfwise.loader import load_products  # noqa: PLC0415 - path set above
 
     products = list(iter_snapshot(snapshot))
     if limit:
         products = products[:limit]
-    load_products(products, embed=not skip_embeddings)
+    load_products(products, embed=not skip_embeddings, precomputed=vectors)
+
+
+def export_vectors(snapshot: Path, out: Path) -> None:
+    sys.path.insert(0, str(ROOT.parent / "apps" / "api"))
+    from shelfwise.loader import export_embeddings  # noqa: PLC0415 - path set above
+
+    n = export_embeddings(list(iter_snapshot(snapshot)), out)
+    print(f"wrote {n:,} vectors to {out}")
 
 
 def main() -> None:
@@ -321,6 +330,17 @@ def main() -> None:
     ld.add_argument("--snapshot", type=Path, default=DEFAULT_SNAPSHOT)
     ld.add_argument("--limit", type=int, default=None, help="load only the first N products")
     ld.add_argument("--skip-embeddings", action="store_true")
+    ld.add_argument(
+        "--vectors",
+        type=Path,
+        default=DEFAULT_VECTORS,
+        help="precomputed embeddings to load first (products whose text changed are re-embedded)",
+    )
+    ld.add_argument("--no-vectors", action="store_true", help="embed everything locally")
+
+    xv = sub.add_parser("export-vectors", help="write stored embeddings next to the snapshot")
+    xv.add_argument("--snapshot", type=Path, default=DEFAULT_SNAPSHOT)
+    xv.add_argument("--out", type=Path, default=DEFAULT_VECTORS)
 
     args = parser.parse_args()
     if args.cmd == "extract":
@@ -330,8 +350,11 @@ def main() -> None:
             "drinks": args.max_drinks,
         }
         extract(args.source, args.out, args.report, caps)
+    elif args.cmd == "export-vectors":
+        export_vectors(args.snapshot, args.out)
     else:
-        load(args.snapshot, args.limit, args.skip_embeddings)
+        vectors = None if args.no_vectors else args.vectors
+        load(args.snapshot, args.limit, args.skip_embeddings, vectors)
 
 
 if __name__ == "__main__":

@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import math
 import os
 import statistics
 import subprocess
@@ -33,6 +32,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "apps" / "api"))
+sys.path.insert(0, str(ROOT))
+
+from metrics import mrr, ndcg_at, percentile, recall_at, unjudged_at  # noqa: E402
 
 from shelfwise import embeddings  # noqa: E402
 from shelfwise.config import get_settings  # noqa: E402
@@ -41,44 +43,6 @@ from shelfwise.search import Mode, SearchService  # noqa: E402
 
 MODES: tuple[Mode, ...] = ("bm25", "vector", "hybrid", "rerank")
 CI_MODES: tuple[Mode, ...] = ("bm25", "vector", "hybrid")
-
-
-def dcg(gains: list[int]) -> float:
-    return sum((2**g - 1) / math.log2(i + 2) for i, g in enumerate(gains))
-
-
-def ndcg_at(ranked: list[str], labels: dict[str, int], k: int = 10) -> float:
-    ideal = dcg(sorted(labels.values(), reverse=True)[:k])
-    if ideal == 0:
-        return 0.0
-    return dcg([labels.get(pid, 0) for pid in ranked[:k]]) / ideal
-
-
-def mrr(ranked: list[str], labels: dict[str, int], threshold: int = 2) -> float:
-    for i, pid in enumerate(ranked, start=1):
-        if labels.get(pid, 0) >= threshold:
-            return 1.0 / i
-    return 0.0
-
-
-def recall_at(ranked: list[str], labels: dict[str, int], k: int = 20, threshold: int = 2) -> float:
-    relevant = {pid for pid, g in labels.items() if g >= threshold}
-    if not relevant:
-        return 0.0
-    return len(relevant & set(ranked[:k])) / len(relevant)
-
-
-def unjudged_at(ranked: list[str], labels: dict[str, int], k: int = 10) -> float:
-    top = ranked[:k]
-    return sum(1 for pid in top if pid not in labels) / len(top) if top else 0.0
-
-
-def percentile(values: list[float], p: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    idx = max(0, math.ceil(p / 100 * len(ordered)) - 1)
-    return ordered[idx]
 
 
 def git_sha() -> str:
@@ -226,13 +190,14 @@ async def main_async(args: argparse.Namespace) -> int:
     embeddings.warm_up()
     results: dict[str, dict[str, Any]] = {}
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    sha = git_sha()  # once, before any result file makes the tree dirty
     for mode in modes:
         started = time.perf_counter()
         res = await run_mode(service, mode, queries)
         res["config"] = {
             "mode": mode,
             "run_at": stamp,
-            "git_sha": git_sha(),
+            "git_sha": sha,
             "queries": len(queries),
             "embedding_model": embeddings.MODEL_ID,
             "retrieve_depth": settings.retrieve_depth,
