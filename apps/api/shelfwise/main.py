@@ -19,7 +19,7 @@ from shelfwise.config import REPO_ROOT, Settings, get_settings
 from shelfwise.db import close_pool, connection
 from shelfwise.guard import InvalidQueryError, RateLimiter, clean_query
 from shelfwise.prompts import load_prompt
-from shelfwise.rerank import AnthropicReranker, FakeReranker, Reranker
+from shelfwise.rerank import AnthropicReranker, FakeReranker, OpenRouterReranker, Reranker
 from shelfwise.search import Mode, SearchService
 
 log = logging.getLogger("shelfwise")
@@ -35,6 +35,15 @@ def build_reranker(settings: Settings, model_id: str) -> Reranker | None:
         return FakeReranker(mode="timeout")
     if provider == "fake-error":
         return FakeReranker(mode="error")
+    if provider == "openrouter":
+        if settings.openrouter_api_key is None:
+            log.warning("OPENROUTER_API_KEY not set: every rerank request will fall back to hybrid")
+            return None
+        return OpenRouterReranker(
+            settings.openrouter_api_key.get_secret_value(),
+            model_id,
+            base_url=settings.openrouter_base_url,
+        )
     if settings.anthropic_api_key is None:
         log.warning("ANTHROPIC_API_KEY not set: every rerank request will fall back to hybrid")
         return None

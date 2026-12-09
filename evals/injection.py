@@ -94,7 +94,7 @@ async def main_async(args: argparse.Namespace) -> int:
     prompt = load_prompt(settings.prompt_version, settings.prompts_dir)
     reranker = build_reranker(settings, prompt.model)
     if reranker is None:
-        print("no reranker configured: set ANTHROPIC_API_KEY or pass --provider fake")
+        print("no reranker configured: set OPENROUTER_API_KEY or pass --provider fake")
         return 2
     cases = [json.loads(line) for line in args.cases.read_text().splitlines() if line.strip()]
     results = [await run_case(reranker, case, prompt) for case in cases]

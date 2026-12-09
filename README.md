@@ -18,7 +18,7 @@ the non-AI ranking, so search never breaks.
 | Hybrid + LLM rerank | *not measured yet*¹ | | | target < 2.5 s | ≈ $0.65 (estimate) |
 
 60 queries, 2,245 graded judgements, from `evals/run.py`. ¹ The rerank eval needs an
-Anthropic API key and hasn't been run yet; see [Run the rerank eval](#run-the-rerank-eval).
+OpenRouter API key and hasn't been run yet; see [Run the rerank eval](#run-the-rerank-eval).
 The table will be updated from `evals/results/` when it has.
 
 ## Quick start
@@ -47,7 +47,10 @@ the load.
 
 - **Without a key** every search works. "AI rerank" results are served in hybrid order with
   a *Basic ranking* badge explaining why.
-- **With a key** put `ANTHROPIC_API_KEY=...` in `.env` and restart the `api` service.
+- **With a key** put `OPENROUTER_API_KEY=...` in `.env` and restart the `api` service. The
+  rerank goes through [OpenRouter](https://openrouter.ai) to `anthropic/claude-haiku-5.5`
+  (ADR-008). To call Anthropic directly instead, set `SHELFWISE_RERANK_PROVIDER=anthropic`,
+  `SHELFWISE_PROMPT_VERSION=rerank.v1` and `ANTHROPIC_API_KEY`.
 - **To see the AI path without a key**, set `SHELFWISE_RERANK_PROVIDER=fake`: a free,
   deterministic stand-in that ranks by name overlap and writes placeholder reasons.
 - Port 5432 already taken? Set `SHELFWISE_DB_PORT=55432`.
@@ -96,6 +99,7 @@ Decisions are recorded as ADRs:
 5. [Rerank the top 20 rather than generate answers](docs/adr/005-rerank-not-generate.md)
 6. [Model choice, pinned version, cost/quality tradeoff](docs/adr/006-model-choice.md)
 7. [Hosting for web, API and database](docs/adr/007-hosting.md)
+8. [Route the rerank through OpenRouter](docs/adr/008-openrouter.md)
 
 ## Evals
 
@@ -113,18 +117,18 @@ cd apps/api && uv run python ../../evals/run.py --mode ci --check
 
 ### Run the rerank eval
 
-About 60 model calls, roughly $0.04 on `claude-haiku-5-5`:
+About 60 model calls, roughly $0.04 on `anthropic/claude-haiku-5.5` through OpenRouter:
 
 ```bash
-cd apps/api && ANTHROPIC_API_KEY=... uv run python ../../evals/run.py --mode rerank --save --update-baseline
+cd apps/api && OPENROUTER_API_KEY=... uv run python ../../evals/run.py --mode rerank --save --update-baseline
 ```
 
 ```bash
-cd apps/api && ANTHROPIC_API_KEY=... uv run python ../../evals/injection.py --save
+cd apps/api && OPENROUTER_API_KEY=... uv run python ../../evals/injection.py --save
 ```
 
 Commit the new `evals/results/*.json` and `evals/baseline.json`. In CI, add the key as the
-`ANTHROPIC_API_KEY` repository secret and the rerank gate and injection checks switch on
+`OPENROUTER_API_KEY` repository secret and the rerank gate and injection checks switch on
 (never on forks).
 
 ## Cost and safety controls
@@ -159,8 +163,8 @@ Commit the new `evals/results/*.json` and `evals/baseline.json`. In CI, add the 
   the API starts. On a long-running deployment, also run `querylog.purge_old()` daily.
 - **Secrets:** API keys live in environment variables only, never in the repository.
   `.env` is git-ignored and CI runs gitleaks on every push.
-- **Model provider:** queries and product data sent for reranking are processed by
-  Anthropic under its API terms.
+- **Model provider:** queries and product data sent for reranking pass through OpenRouter
+  and are processed by Anthropic, under each one's API terms (ADR-008).
 
 ## Known limits
 
@@ -219,7 +223,7 @@ To rebuild the Sprite from scratch:
 `alembic upgrade head` if migrations changed, then `sprite-env services restart api`.
 Prompt or model changes ship only with a committed eval result.
 
-**Rerank in production** needs `ANTHROPIC_API_KEY` in `~/config/api.env`. Without it every
+**Rerank in production** needs `OPENROUTER_API_KEY` in `~/config/api.env`. Without it every
 rerank request is served by the hybrid ranking and labelled `fallback-disabled`.
 
 `docker compose up` remains the reference setup, and the proposed Fly app + managed

@@ -21,7 +21,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from pydantic import BaseModel, Field
+import httpx
+from pydantic import BaseModel, Field, ValidationError
 
 from shelfwise.prompts import PromptConfig
 
@@ -192,6 +193,123 @@ class AnthropicReranker:
             model_id=prompt.model,
             input_tokens=response.usage.input_tokens,
             output_tokens=response.usage.output_tokens,
+            dropped_ids=dropped,
+            latency_ms=latency_ms,
+        )
+
+
+# JSON schema for OpenRouter's strict structured output. Written out by hand (no $refs,
+# additionalProperties false, every field required) because strict mode needs exactly that;
+# tests check it stays in step with RerankOutput.
+RERANK_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "ranking": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "A candidate ID, copied exactly"},
+                    "reason": {"type": "string", "description": "Why it matches, or empty"},
+                },
+                "required": ["id", "reason"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["ranking"],
+    "additionalProperties": False,
+}
+
+
+class OpenRouterReranker:
+    """Rerank through OpenRouter's OpenAI-compatible chat completions API.
+
+    Same contract as AnthropicReranker: pinned model, strict JSON schema output, no retries
+    (the hybrid fallback is the retry), and every failure raised so search.py falls back.
+    ``provider.require_parameters`` makes OpenRouter route only to providers that honour the
+    schema, instead of silently dropping it.
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        model_id: str,
+        base_url: str = "https://openrouter.ai/api/v1",
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.model_id = model_id
+        self.client = httpx.AsyncClient(
+            base_url=base_url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                # Optional OpenRouter attribution headers.
+                "HTTP-Referer": "https://github.com/amirsaeed671/Shelfwise",
+                "X-Title": "Shelfwise",
+            },
+            transport=transport,
+        )
+
+    def request_body(
+        self, query: str, candidates: list[dict[str, Any]], prompt: PromptConfig
+    ) -> dict[str, Any]:
+        return {
+            "model": prompt.model,
+            "max_tokens": prompt.max_tokens,
+            "messages": [
+                {"role": "system", "content": prompt.system},
+                {"role": "user", "content": build_user_message(query, candidates, prompt)},
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "rerank", "strict": True, "schema": RERANK_JSON_SCHEMA},
+            },
+            "provider": {"require_parameters": True},
+        }
+
+    async def rerank(
+        self, query: str, candidates: list[dict[str, Any]], prompt: PromptConfig
+    ) -> RerankResult:
+        if prompt.model != self.model_id:
+            raise ValueError(f"reranker is pinned to {self.model_id}, prompt wants {prompt.model}")
+        started = time.perf_counter()
+        response = await self.client.post(
+            "/chat/completions",
+            json=self.request_body(query, candidates, prompt),
+            timeout=prompt.timeout_s,
+        )
+        latency_ms = (time.perf_counter() - started) * 1000
+        try:
+            data = response.json()
+        except ValueError as exc:
+            status = response.status_code
+            raise RuntimeError(f"OpenRouter returned HTTP {status}, not JSON") from exc
+        if response.status_code != 200 or "error" in data:
+            error = data.get("error") or {}
+            message = error.get("message", "unknown error") if isinstance(error, dict) else error
+            raise RuntimeError(f"OpenRouter error (HTTP {response.status_code}): {message}")
+        choice = (data.get("choices") or [{}])[0]
+        if choice.get("error"):
+            raise RuntimeError(f"OpenRouter provider error: {choice['error']}")
+        message = choice.get("message") or {}
+        if message.get("refusal"):
+            raise RuntimeError("model refused the rerank request")
+        if choice.get("finish_reason") == "length":
+            raise RuntimeError("rerank output hit max_tokens")
+        try:
+            parsed = RerankOutput.model_validate_json(message.get("content") or "")
+        except ValidationError as exc:
+            raise RuntimeError("rerank output did not match the schema") from exc
+        ids, reasons, dropped = validate_ranking(
+            parsed.ranking, [c["id"] for c in candidates], prompt
+        )
+        usage = data.get("usage") or {}
+        return RerankResult(
+            ids=ids,
+            reasons=reasons,
+            model_id=prompt.model,
+            input_tokens=int(usage.get("prompt_tokens", 0)),
+            output_tokens=int(usage.get("completion_tokens", 0)),
             dropped_ids=dropped,
             latency_ms=latency_ms,
         )

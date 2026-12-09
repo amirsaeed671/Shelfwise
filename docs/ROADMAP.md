@@ -38,7 +38,7 @@ become a GitHub issue with the label shown.
 - [x] `docs` ADR-005, ADR-006
 - [ ] `evals` **Run the rerank eval with a key** and commit the result + baseline
       (`evals/run.py --mode rerank --save --update-baseline`)
-- [ ] `ci` Add the `ANTHROPIC_API_KEY` repository secret so the rerank gate runs on `main`
+- [ ] `ci` Add the `OPENROUTER_API_KEY` repository secret so the rerank gate runs on `main`
 
 ## M4: Safety, metrics, ship
 
@@ -51,7 +51,7 @@ become a GitHub issue with the label shown.
 - [x] `docs` Known limits, AI collaboration note, data handling statement
 - [ ] `security` **Run the injection eval against the real model** and publish the result
 - [x] `deploy` Web on Vercel; API + Postgres/pgvector on a Fly Sprite (ADR-007)
-- [ ] `deploy` Set `ANTHROPIC_API_KEY` on the deployed API so rerank serves live traffic
+- [ ] `deploy` Set `OPENROUTER_API_KEY` on the deployed API so rerank serves live traffic
 - [ ] `deploy` Check the Sprite proxy sets `X-Forwarded-For`, then enable `SHELFWISE_TRUST_PROXY_HEADERS`
 - [ ] `ops` Daily `query_log` purge job on the deployed API (start-up purge exists)
 
