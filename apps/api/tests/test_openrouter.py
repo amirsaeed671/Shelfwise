@@ -56,6 +56,28 @@ def test_v2_prompt_is_pinned_and_priced(v2: PromptConfig) -> None:
     assert v2.system == load_prompt("rerank.v1").system  # same prompt text as v1
 
 
+def test_v3_is_shorter_and_has_a_timeout_that_fits() -> None:
+    v3 = load_prompt("rerank.v3")
+    assert v3.model == "anthropic/claude-haiku-5.5"
+    assert costs.price_for(v3.model).input_per_mtok > 0
+    assert v3.thinking == "disabled"
+    assert v3.reasons_for_top == 5
+    assert "only the 10 best-matching" in v3.system
+    assert v3.timeout_s >= 3.0
+
+
+async def test_partial_ranking_is_completed_in_hybrid_order() -> None:
+    v3 = load_prompt("rerank.v3")
+    candidates = [product(str(i), f"Item {i}") for i in range(20)]
+    top = [{"id": str(i), "reason": f"r{i}"} for i in (5, 2, 9)]
+    content = json.dumps({"ranking": top})
+    rr, _ = reranker(v3, lambda _: httpx.Response(200, json=completion(content)))
+    result = await rr.rerank("item", candidates, v3)
+    assert result.ids[:3] == ["5", "2", "9"]
+    assert result.ids[3:] == [str(i) for i in range(20) if i not in (5, 2, 9)]
+    assert len(result.ids) == 20
+
+
 def test_schema_matches_the_output_model() -> None:
     item = RERANK_JSON_SCHEMA["properties"]["ranking"]["items"]
     assert set(RERANK_JSON_SCHEMA["properties"]) == set(RerankOutput.model_fields)
@@ -87,6 +109,7 @@ async def test_success_parses_validates_and_counts_tokens(v2: PromptConfig) -> N
     assert sent["model"] == "anthropic/claude-haiku-5.5"
     assert sent["response_format"]["json_schema"]["strict"] is True
     assert sent["provider"]["require_parameters"] is True
+    assert sent["reasoning"] == {"enabled": False}  # thinking: disabled in the prompt
     # Product text goes in the user turn only, never the system prompt.
     assert "Chamomile" not in sent["messages"][0]["content"]
     assert "Chamomile" in sent["messages"][1]["content"]

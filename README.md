@@ -7,7 +7,7 @@ drinks and supplements, each with a one-line reason it matches.
 Under the hood: BM25 and vector search over 22,812 Open Food Facts products, merged with
 Reciprocal Rank Fusion, then reordered by a small LLM that may only *rerank*, never invent.
 Every change is scored against a labelled eval set in CI. Every search records its cost,
-latency and which path served it. A hard daily budget and a 2-second timeout fall back to
+latency and which path served it. A hard daily budget and a 4-second timeout fall back to
 the non-AI ranking, so search never breaks.
 
 | | nDCG@10 | MRR | Recall@20 | p95 latency | $ / 1k searches |
@@ -15,11 +15,12 @@ the non-AI ranking, so search never breaks.
 | Keyword (BM25) | 0.620 | 0.746 | 0.527 | 28 ms | $0 |
 | Meaning (vectors) | 0.661 | 0.818 | 0.600 | 42 ms | $0 |
 | **Hybrid (RRF)** | **0.689** | **0.839** | **0.624** | 60 ms | $0 |
-| Hybrid + LLM rerank | *not measured yet*¹ | | | target < 2.5 s | ≈ $0.65 (estimate) |
+| Hybrid + LLM rerank | *not measured yet*¹ | | | 2.0–2.7 s (4 calls)² | ≈ $0.85 (estimate)² |
 
 60 queries, 2,245 graded judgements, from `evals/run.py`. ¹ The rerank eval needs an
 OpenRouter API key and hasn't been run yet; see [Run the rerank eval](#run-the-rerank-eval).
-The table will be updated from `evals/results/` when it has.
+The table will be updated from `evals/results/` when it has. ² Spot measurements of `rerank.v3`
+through OpenRouter from the deployed API, not the eval set (ADR-009).
 
 ## Quick start
 
@@ -83,7 +84,7 @@ extension available.
        ─▶ BM25 top 50 ┐
           vector top 50┘─▶ RRF top 20
        ─▶ budget/price check ──(no)──────────────┐
-       ─▶ LLM rerank (2 s) ──(timeout/error)─────┤
+       ─▶ LLM rerank (4 s) ──(timeout/error)─────┤
        ─▶ validate IDs + reasons                 ▼
        ─▶ results (path = rerank)       hybrid order (path = fallback-*)
        ─▶ query_log row: tokens, $, latency, prompt version, path
@@ -100,6 +101,7 @@ Decisions are recorded as ADRs:
 6. [Model choice, pinned version, cost/quality tradeoff](docs/adr/006-model-choice.md)
 7. [Hosting for web, API and database](docs/adr/007-hosting.md)
 8. [Route the rerank through OpenRouter](docs/adr/008-openrouter.md)
+9. [Turn reasoning off and shorten the rerank output](docs/adr/009-rerank-latency.md)
 
 ## Evals
 
@@ -140,7 +142,8 @@ Commit the new `evals/results/*.json` and `evals/baseline.json`. In CI, add the 
 - **Daily cap.** `SHELFWISE_DAILY_BUDGET_USD` (default $1.00, UTC day). Each call reserves
   its worst-case cost first, so concurrent requests can't overshoot. Over the cap, search
   falls back to hybrid and says so.
-- **Timeout.** 2 s, no retries; the fallback is the retry.
+- **Timeout.** 4 s, no retries; the fallback is the retry. Reasoning is switched off per
+  request, because OpenRouter turns it on by default for this model (ADR-009).
 - **Rerank, don't generate.** The model can only reorder 20 retrieved products. Unknown IDs
   are dropped and counted; reasons are stripped of links and markup and capped at 140
   characters.

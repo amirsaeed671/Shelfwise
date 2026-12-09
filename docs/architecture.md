@@ -19,7 +19,7 @@ flowchart TB
       vec --> rrf
     end
     rrf --> budget{"2 · Budget + price check<br/>reserve worst-case cost"}
-    budget -->|allowed| rerank["3 · Rerank (claude-haiku-5-5)<br/>structured output, 2 s timeout"]
+    budget -->|allowed| rerank["3 · Rerank (claude-haiku-5.5)<br/>structured output, 4 s timeout"]
     budget -->|over cap / unpriced / no key| fallback
     rerank -->|ok| validate["Validate: known IDs only,<br/>no duplicates, clean reasons"]
     rerank -->|timeout / error / refusal| fallback["Fallback: hybrid order,<br/>no reasons, path labelled"]
@@ -40,7 +40,7 @@ The same pipeline in text, for places that don't render Mermaid:
        ─▶ BM25 top 50 ┐
           vector top 50┘─▶ RRF top 20
        ─▶ budget/price check ──(no)──────────────┐
-       ─▶ rerank (2 s) ──(timeout/error/refusal)─┤
+       ─▶ rerank (4 s) ──(timeout/error/refusal)─┤
        ─▶ validate IDs + reasons                 ▼
        ─▶ results (path = rerank)       results in hybrid order (path = fallback-*)
        ─▶ query_log row (tokens, $, latency, prompt version, path)
@@ -152,7 +152,7 @@ erDiagram
 | Prices per model ID | `apps/api/shelfwise/costs.py` |
 | Daily cap | `apps/api/shelfwise/budget.py` |
 | Query validation, rate limit | `apps/api/shelfwise/guard.py` |
-| Versioned prompts (model pinned) | `prompts/rerank.v2.yaml` (OpenRouter), `prompts/rerank.v1.yaml` (Anthropic direct), `prompts/rerank.v1.md` |
+| Versioned prompts (model pinned) | `prompts/rerank.v3.yaml` + `.md` (OpenRouter, default), `prompts/rerank.v1.yaml` + `.md` (Anthropic direct); `rerank.v2` kept for history |
 | Snapshot build and load | `data/ingest.py`, `apps/api/shelfwise/loader.py` |
 | Evals | `evals/` (`run.py`, `injection.py`, `queries.jsonl`, `baseline.json`) |
 | Decisions | `docs/adr/` |

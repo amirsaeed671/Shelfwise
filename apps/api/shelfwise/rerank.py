@@ -264,6 +264,9 @@ class OpenRouterReranker:
                 "type": "json_schema",
                 "json_schema": {"name": "rerank", "strict": True, "schema": RERANK_JSON_SCHEMA},
             },
+            # OpenRouter turns reasoning on by default for this model; left on, it added
+            # 700-1,000 hidden output tokens and 3 s to every call (ADR-009).
+            "reasoning": {"enabled": prompt.thinking != "disabled"},
             "provider": {"require_parameters": True},
         }
 

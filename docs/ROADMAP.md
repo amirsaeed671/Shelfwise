@@ -31,7 +31,7 @@ become a GitHub issue with the label shown.
 
 - [x] `prompts` `rerank.v1`, model pinned by ID
 - [x] `api` Structured-output rerank, unknown IDs dropped and counted
-- [x] `api` 2 s timeout and fallback; response and log say which path served it
+- [x] `api` Timeout (2 s, now 4 s: ADR-009) and fallback; response and log say which path served it
 - [x] `api` Price table per model ID; tokens, cost, latency, prompt version, path in `query_log`
 - [x] `api` Daily budget cap with worst-case reservations
 - [x] `web` "Why it matches" reasons
@@ -60,5 +60,5 @@ become a GitHub issue with the label shown.
 - Typo-tolerant lexical layer (pg_trgm) so misspelled queries don't rely on vectors alone
 - Structured filters parsed from the query ("under 200 kcal", "no nuts") applied before rerank
 - Cache rerank results for repeated queries (same query + same candidates + same prompt)
-- Compare `claude-sonnet-5-5` as `rerank.v2` on quality per dollar
+- Compare `claude-sonnet-5.5` as `rerank.v4` on quality per dollar
 - Shared rate-limit store so the API can scale out

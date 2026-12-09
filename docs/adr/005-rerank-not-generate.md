@@ -25,7 +25,7 @@ top 10. It never introduces products.
   counted (`dropped_ids` in `query_log`), duplicates are dropped, candidates the model left
   out are appended in hybrid order, reasons are stripped of links and markup and capped at
   140 characters.
-- **Fallback.** On timeout (2 s), any error, a refusal, output cut off at `max_tokens`, an
+- **Fallback.** On timeout (the prompt's `timeout_s`: 4 s since ADR-009), any error, a refusal, output cut off at `max_tokens`, an
   unpriced model, a spent budget or a missing key, the hybrid order is served instead, with
   no reasons. The response and the log say which path served it.
 - **Injection tests.** `evals/injection.jsonl` plants 12 instructions in product fields (in

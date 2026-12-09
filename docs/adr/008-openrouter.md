@@ -29,9 +29,9 @@ OpenAI-compatible chat completions API at the same per-token price.
 
 - One more company sees each rerank request: OpenRouter forwards the query and product data
   to Anthropic. No personal data is sent (see the README's data handling section).
-- Anthropic's `effort` and `thinking` settings aren't sent on this route; Claude doesn't use
-  extended thinking unless asked, but output length and latency may differ from the direct
-  route. `rerank.v2` needs its own eval run, like any new prompt version.
+- Anthropic's `effort` setting isn't sent on this route. **Correction (ADR-009):** this ADR
+  assumed Claude wouldn't reason unless asked. Through OpenRouter it does by default, which
+  made every `rerank.v2` call time out; reasoning is now switched off explicitly.
 - OpenRouter charges a fee when credits are bought, not per call, so the logged per-search
   cost excludes it.
 - If OpenRouter is down or out of credits, every search serves the hybrid ranking, labelled.
