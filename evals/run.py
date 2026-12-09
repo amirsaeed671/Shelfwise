@@ -2,7 +2,7 @@
 
     uv run --project apps/api python evals/run.py --mode hybrid
     uv run --project apps/api python evals/run.py --mode all --check      # the CI gate
-    uv run --project apps/api python evals/run.py --mode rerank --save    # needs ANTHROPIC_API_KEY
+    uv run --project apps/api python evals/run.py --mode rerank --save    # needs OPENROUTER_API_KEY
 
 Metrics (graded labels 0-3 from evals/queries.jsonl; a product with no label counts as 0):
 - nDCG@10 with gain 2^rel - 1; the ideal ranking is built from every judged product.
@@ -184,7 +184,7 @@ async def main_async(args: argparse.Namespace) -> int:
         CI_MODES if args.mode == "ci" else MODES if args.mode == "all" else (args.mode,)
     )
     if "rerank" in modes and service.reranker is None and args.mode == "all":
-        print("rerank: no reranker configured (ANTHROPIC_API_KEY unset?), skipping rerank")
+        print("rerank: no reranker configured (OPENROUTER_API_KEY unset?), skipping rerank")
         modes = tuple(m for m in modes if m != "rerank")
 
     embeddings.warm_up()

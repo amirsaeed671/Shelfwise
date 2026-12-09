@@ -30,7 +30,7 @@ flowchart TB
   log -->|results + path| web
   retrieve <--> db[("Postgres 16 + pgvector<br/>products · bm25_* · product_embeddings · query_log")]
   log --> db
-  rerank <-->|HTTPS| anthropic[[Anthropic API]]
+  rerank <-->|HTTPS| openrouter[[OpenRouter → Anthropic]]
 ```
 
 The same pipeline in text, for places that don't render Mermaid:
@@ -152,7 +152,7 @@ erDiagram
 | Prices per model ID | `apps/api/shelfwise/costs.py` |
 | Daily cap | `apps/api/shelfwise/budget.py` |
 | Query validation, rate limit | `apps/api/shelfwise/guard.py` |
-| Versioned prompts (model pinned) | `prompts/rerank.v1.yaml`, `prompts/rerank.v1.md` |
+| Versioned prompts (model pinned) | `prompts/rerank.v2.yaml` (OpenRouter), `prompts/rerank.v1.yaml` (Anthropic direct), `prompts/rerank.v1.md` |
 | Snapshot build and load | `data/ingest.py`, `apps/api/shelfwise/loader.py` |
 | Evals | `evals/` (`run.py`, `injection.py`, `queries.jsonl`, `baseline.json`) |
 | Decisions | `docs/adr/` |

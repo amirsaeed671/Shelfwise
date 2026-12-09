@@ -11,7 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-RerankProvider = Literal["anthropic", "fake", "fake-timeout", "fake-error", "off"]
+RerankProvider = Literal["openrouter", "anthropic", "fake", "fake-timeout", "fake-error", "off"]
 
 
 class Settings(BaseSettings):
@@ -26,8 +26,10 @@ class Settings(BaseSettings):
     vector_exact: bool = True  # exact scan: deterministic; HNSW when the catalogue outgrows it
 
     # Rerank
-    rerank_provider: RerankProvider = "anthropic"
-    prompt_version: str = "rerank.v1"
+    # openrouter (default, prompt rerank.v2) or anthropic (direct, prompt rerank.v1). ADR-008.
+    rerank_provider: RerankProvider = "openrouter"
+    prompt_version: str = "rerank.v2"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
     prompts_dir: Path = REPO_ROOT / "prompts"
     rerank_timeout_s: float = 2.0
 
@@ -46,6 +48,9 @@ class Settings(BaseSettings):
 
     # Read without the SHELFWISE_ prefix so the standard variable name works.
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+    openrouter_api_key: SecretStr | None = Field(
+        default=None, validation_alias="OPENROUTER_API_KEY"
+    )
 
 
 @lru_cache

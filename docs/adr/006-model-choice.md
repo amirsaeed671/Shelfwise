@@ -1,6 +1,6 @@
 # ADR-006: Rerank model, pinned version, and the cost/quality tradeoff
 
-**Status:** Accepted · 2026-12-04 · rerank quality numbers pending a keyed eval run
+**Status:** Accepted · 2026-12-04 · rerank quality numbers pending a keyed eval run · the same model is now reached through OpenRouter by default (ADR-008)
 
 ## Context
 

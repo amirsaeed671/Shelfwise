@@ -1,6 +1,6 @@
 # One command:  docker compose up
 # Then open http://localhost:3000. The first start loads 22,812 products (about a minute).
-# Without ANTHROPIC_API_KEY everything works; rerank requests fall back to hybrid, labelled.
+# Without OPENROUTER_API_KEY everything works; rerank requests fall back to hybrid, labelled.
 
 name: shelfwise
 
@@ -36,8 +36,10 @@ services:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     environment:
       <<: *api-env
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      SHELFWISE_RERANK_PROVIDER: ${SHELFWISE_RERANK_PROVIDER:-anthropic}
+      SHELFWISE_RERANK_PROVIDER: ${SHELFWISE_RERANK_PROVIDER:-openrouter}
+      SHELFWISE_PROMPT_VERSION: ${SHELFWISE_PROMPT_VERSION:-rerank.v2}
       SHELFWISE_DAILY_BUDGET_USD: ${SHELFWISE_DAILY_BUDGET_USD:-1.00}
       SHELFWISE_CORS_ORIGINS: '["http://localhost:3000"]'
     ports:

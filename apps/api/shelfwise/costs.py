@@ -26,6 +26,14 @@ PRICES: dict[str, Price] = {
     "claude-sonnet-5-5": Price(
         Decimal("2.00"), Decimal("10.00"), "2026-12-04", "Anthropic API model table"
     ),
+    # OpenRouter's per-token price for the same model (its models API). Excludes OpenRouter's
+    # fee on buying credits, which is charged up front rather than per call.
+    "anthropic/claude-haiku-5.5": Price(
+        Decimal("0.10"), Decimal("0.50"), "2026-12-09", "OpenRouter models API"
+    ),
+    "anthropic/claude-sonnet-5.5": Price(
+        Decimal("2.00"), Decimal("10.00"), "2026-12-09", "OpenRouter models API"
+    ),
     # The fake reranker used in tests and offline evals: free, but logged like a real model.
     "fake": Price(Decimal("0"), Decimal("0"), "2026-12-04", "test double"),
 }
