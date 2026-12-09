@@ -1,0 +1,30 @@
+# Rerank prompt v3: v2 made short enough to answer in time (ADR-009). The model returns its
+# top 10 IDs (the rest follow in hybrid order) and reasons for the top 5, at most 12 words.
+# Change anything here -> copy to rerank.v4.* and re-run the evals.
+version: rerank.v3
+prompt_file: rerank.v3.md
+
+# Pinned by exact model ID. Prices for this ID live in apps/api/shelfwise/costs.py.
+model: anthropic/claude-haiku-5.5
+
+max_tokens: 800
+# This model rejects non-default sampling parameters (temperature/top_p/top_k), so none are
+# set; determinism comes from the structured-output schema and a narrow task instead.
+effort: low              # Anthropic-only setting; not sent through OpenRouter
+thinking: disabled        # sent to OpenRouter as reasoning.enabled = false (ADR-009)
+timeout_s: 4.0           # measured 2.0-2.7 s through OpenRouter (ADR-009)
+
+# How many of the top results get a "why it matches" reason. The rest get an ID only,
+# which keeps output tokens (and so latency and cost) down.
+reasons_for_top: 5
+max_reason_chars: 100
+
+# Per-field caps on product text sent to the model (characters). Product text is
+# third-party data: capping it limits both cost and room for planted instructions.
+field_caps:
+  name: 120
+  brand: 60
+  categories: 160
+  labels: 160
+  allergens: 100
+  ingredients: 280

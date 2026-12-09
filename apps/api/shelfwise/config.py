@@ -26,9 +26,10 @@ class Settings(BaseSettings):
     vector_exact: bool = True  # exact scan: deterministic; HNSW when the catalogue outgrows it
 
     # Rerank
-    # openrouter (default, prompt rerank.v2) or anthropic (direct, prompt rerank.v1). ADR-008.
+    # openrouter (default, prompt rerank.v3) or anthropic (direct, prompt rerank.v1).
+    # ADR-008, ADR-009.
     rerank_provider: RerankProvider = "openrouter"
-    prompt_version: str = "rerank.v2"
+    prompt_version: str = "rerank.v3"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     prompts_dir: Path = REPO_ROOT / "prompts"
     rerank_timeout_s: float = 2.0

@@ -10,7 +10,7 @@ max_tokens: 1200
 # This model rejects non-default sampling parameters (temperature/top_p/top_k), so none are
 # set; determinism comes from the structured-output schema and a narrow task instead.
 effort: low              # Anthropic-only setting; not sent through OpenRouter
-thinking: disabled        # OpenRouter: no reasoning parameter is sent, so none is used
+thinking: disabled        # sent to OpenRouter as reasoning.enabled = false (ADR-009)
 timeout_s: 2.0
 
 # How many of the top results get a "why it matches" reason. The rest get an ID only,
